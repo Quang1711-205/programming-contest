@@ -1,0 +1,170 @@
+name: CI/CD Pipeline - Build & Deploy to VPS
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Get lowercase repository owner name
+        id: repo-owner
+        run: echo "lowercase=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and Push Backend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./classroom-backend
+          file: ./classroom-backend/Dockerfile
+          push: true
+          no-cache: true
+          tags: |
+            ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-backend:latest
+            ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-backend:${{ github.sha }}
+
+      - name: Build and Push Frontend Image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./classroom-frontend
+          file: ./classroom-frontend/Dockerfile
+          push: true
+          no-cache: true
+          tags: |
+            ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-frontend:latest
+            ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-frontend:${{ github.sha }}
+
+  deploy:
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout Code (to copy config files)
+        uses: actions/checkout@v4
+
+      - name: Get lowercase repository owner name
+        id: repo-owner
+        run: echo "lowercase=$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')" >> $GITHUB_OUTPUT
+
+      - name: Copy docker-compose.prod.yml to VPS
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.VPS_IP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_ARENAJUDGE_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          source: "docker-compose.prod.yml"
+          target: "arena-contest"
+
+      - name: Execute Remote SSH commands to Deploy
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.VPS_IP }}
+          username: ${{ secrets.VPS_USER }}
+          key: ${{ secrets.VPS_ARENAJUDGE_SSH_KEY }}
+          port: ${{ secrets.VPS_PORT || 22 }}
+          script: |
+            set -e
+            mkdir -p ~/arena-contest
+            cd ~/arena-contest
+            
+            # Export Repository Owner name for docker-compose to pull images
+            export GITHUB_REPOSITORY_OWNER=${{ steps.repo-owner.outputs.lowercase }}
+            export MYSQL_ROOT_PASSWORD="${{ secrets.MYSQL_ROOT_PASSWORD }}"
+            export MINIO_ROOT_USER="${{ secrets.MINIO_ROOT_USER }}"
+            export MINIO_ROOT_PASSWORD="${{ secrets.MINIO_ROOT_PASSWORD }}"
+            export JWT_SECRET="${{ secrets.JWT_SECRET }}"
+            export JWT_REFRESH_SECRET="${{ secrets.JWT_REFRESH_SECRET }}"
+            export LOBBY_JWT_SECRET="${{ secrets.LOBBY_JWT_SECRET }}"
+            export GEMINI_API_KEYS="${{ secrets.GEMINI_API_KEYS }}"
+            export THEORY_GEMINI_API_KEYS="${{ secrets.THEORY_GEMINI_API_KEYS }}"
+            export GOOGLE_CLIENT_ID="${{ secrets.GOOGLE_CLIENT_ID }}"
+            export GOOGLE_CLIENT_SECRET="${{ secrets.GOOGLE_CLIENT_SECRET }}"
+            export GOOGLE_REDIRECT_URI="${{ secrets.GOOGLE_REDIRECT_URI }}"
+            export SMTP_HOST="${{ secrets.SMTP_HOST }}"
+            export SMTP_PORT="${{ secrets.SMTP_PORT }}"
+            export SMTP_USER="${{ secrets.SMTP_USER }}"
+            export SMTP_PASS="${{ secrets.SMTP_PASS }}"
+            export SMTP_FROM="${{ secrets.SMTP_FROM }}"
+            
+            # Create/Update .env on VPS for docker-compose configuration
+            echo "GITHUB_REPOSITORY_OWNER=${GITHUB_REPOSITORY_OWNER}" > .env
+            echo "MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}" >> .env
+            echo "MINIO_ROOT_USER=${MINIO_ROOT_USER}" >> .env
+            echo "MINIO_ROOT_PASSWORD=${MINIO_ROOT_PASSWORD}" >> .env
+            echo "JWT_SECRET=${JWT_SECRET}" >> .env
+            echo "JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}" >> .env
+            echo "LOBBY_JWT_SECRET=${LOBBY_JWT_SECRET}" >> .env
+            echo "GEMINI_API_KEYS=${GEMINI_API_KEYS}" >> .env
+            echo "THEORY_GEMINI_API_KEYS=${THEORY_GEMINI_API_KEYS}" >> .env
+            echo "GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}" >> .env
+            echo "GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}" >> .env
+            echo "GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}" >> .env
+            echo "SMTP_HOST=${SMTP_HOST}" >> .env
+            echo "SMTP_PORT=${SMTP_PORT}" >> .env
+            echo "SMTP_USER=${SMTP_USER}" >> .env
+            echo "SMTP_PASS=${SMTP_PASS}" >> .env
+            echo "SMTP_FROM=${SMTP_FROM}" >> .env
+            
+            # Login to GHCR from VPS to pull private images
+            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "✅ GHCR login successful"
+            
+            # Pull ONLY backend and frontend images from GHCR (not infra images from Docker Hub)
+            docker compose -f docker-compose.prod.yml pull backend frontend
+            echo "✅ Backend & Frontend images pulled successfully"
+            
+            # Log image digests for verification
+            echo "--- Frontend image info ---"
+            docker images ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-frontend:latest --format '{{.ID}} {{.CreatedAt}}'
+            echo "--- Backend image info ---"
+            docker images ghcr.io/${{ steps.repo-owner.outputs.lowercase }}/arena-backend:latest --format '{{.ID}} {{.CreatedAt}}'
+            
+            # Recreate ONLY backend and frontend containers (keep infra running)
+            docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps backend frontend
+            echo "✅ Backend & Frontend containers recreated successfully"
+            
+            # Ensure infra services are also running (no-recreate keeps existing ones)
+            docker compose -f docker-compose.prod.yml up -d --no-recreate
+            echo "✅ All services running"
+            
+            # Ensure code judging sandbox images exist and are properly tagged locally
+            echo "Checking and preparing code judging sandbox images..."
+            docker image inspect code-judge-js:latest >/dev/null 2>&1 || (docker pull node:20-alpine && docker tag node:20-alpine code-judge-js:latest)
+            docker image inspect code-judge-python:latest >/dev/null 2>&1 || (docker pull python:3.11-alpine && docker tag python:3.11-alpine code-judge-python:latest)
+            docker image inspect code-judge-java:latest >/dev/null 2>&1 || (docker pull eclipse-temurin:17-alpine && docker tag eclipse-temurin:17-alpine code-judge-java:latest)
+            docker image inspect code-judge-cpp:latest >/dev/null 2>&1 || (printf "FROM alpine:3.19\nRUN apk add --no-cache build-base\n" | docker build -t code-judge-cpp:latest -)
+            
+            # Wait for MySQL to boot before pushing schema
+            sleep 5
+            
+            # Run prisma db push to apply migrations
+            docker compose -f docker-compose.prod.yml exec -T backend npx prisma db push --accept-data-loss
+            
+            # Run database seed to seed initial users (admin and teacher)
+            docker compose -f docker-compose.prod.yml exec -T backend node dist/prisma/seed.js
+            
+            # Clean up old unused images to save disk space
+            docker image prune -f

@@ -1,0 +1,1352 @@
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum UserRole {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum ContestStatus {
+  PENDING
+  ACTIVE
+  COMPLETED
+}
+
+enum ScoringMode {
+  ICPC
+  IOI
+}
+
+enum JoinCodeStatus {
+  UNUSED
+  USED
+  EXPIRED
+}
+
+enum SessionStatus {
+  JOINED
+  STARTED
+  COMPLETED
+  EXPIRED
+}
+
+enum SubmissionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum ProblemType {
+  ALGORITHM
+  SQL
+  WEB_FRONTEND
+}
+
+enum ActivityAction {
+  START
+  EXIT
+  SUBMIT
+  COMPLETE
+  TAB_BLUR
+  TAB_FOCUS
+  COPY
+  PASTE
+  RIGHT_CLICK
+  REFRESH
+  MULTIPLE_TAB
+  DEVTOOLS
+  RESIZE
+  SCREENSHOT
+  FULLSCREEN_EXIT
+  IDLE
+}
+
+model File {
+  id                  String    @id @default(uuid())
+  filename            String
+  url                 String    @db.VarChar(512)
+  mimeType            String    @map("mime_type")
+  size                Int
+  uploadedByUserId    String?   @map("uploaded_by_user_id")
+  uploadedByStudentId String?   @map("uploaded_by_student_id")
+  deletedAt           DateTime? @map("deleted_at")
+  storageKey          String    @unique @map("storage_key")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  uploadedByUser      User?     @relation("UserUploadedFiles", fields: [uploadedByUserId], references: [id], onDelete: SetNull)
+  uploadedByStudent   Student?  @relation("StudentUploadedFiles", fields: [uploadedByStudentId], references: [id], onDelete: SetNull)
+  userAvatars         User[]    @relation("UserAvatar")
+  studentAvatars      Student[] @relation("StudentAvatar")
+  studentCccds        Student[] @relation("StudentCccd")
+  lessons             Lesson[]  @relation("LessonAttachment")
+
+  @@map("files")
+}
+
+model User {
+  id               String   @id @default(uuid())
+  email            String   @unique
+  password         String
+  name             String
+  role             UserRole
+  canAccessCourses Boolean  @default(false) @map("can_access_courses")
+  avatarId         String?  @map("avatar_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  avatar        File?          @relation("UserAvatar", fields: [avatarId], references: [id], onDelete: SetNull)
+  contests      Contest[]
+  auditLogs     UserAuditLog[]
+  uploadedFiles File[]         @relation("UserUploadedFiles")
+  groups        Group[]        @relation("UserGroups")
+
+  @@map("users")
+}
+
+model Student {
+  id               String   @id @default(uuid())
+  sbd              String?  @unique
+  name             String
+  email            String?  @unique
+  phone            String?
+  school           String?
+  class            String?
+  username         String?  @unique
+  password         String?
+  canAccessCourses Boolean  @default(false) @map("can_access_courses")
+  role             String   @default("STUDENT")
+  avatarId         String?  @map("avatar_id")
+  cccdId           String?  @map("cccd_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  avatar        File?    @relation("StudentAvatar", fields: [avatarId], references: [id], onDelete: SetNull)
+  cccd          File?    @relation("StudentCccd", fields: [cccdId], references: [id], onDelete: SetNull)
+
+  joinCodes     ContestJoinCode[]
+  sessions      ContestSession[]
+  submissions   ContestSubmission[]
+  scoreboards   ContestScoreboard[]
+  auditLogs     UserAuditLog[]
+  uploadedFiles File[]              @relation("StudentUploadedFiles")
+  groupMembers  GroupMember[]
+  lessonProgresses StudentLessonProgress[]
+  problemSessions  StudentProblemSession[]
+  challengeAttempts StudentChallengeAttempt[]
+  aiQuizzes        AiInsertedQuiz[]
+  aiExercises      AiInsertedExercise[]
+  chatbotLogs      ChatbotLog[]
+  remedialNodes    StudentRemedialNode[]
+  masteryScores    StudentMasteryScore[]
+  placementResults StudentPlacementResult[]
+  telemetryPredictions StudentTelemetryPrediction[]
+  skillAssessments     LearnerSkillAssessment[]
+  pedagogicalDecisions PedagogicalDecision[]
+  teacherAlerts        TeacherAlert[]
+  toolOverrides        SubjectStudentToolOverride[]
+  theoryNotes          TheoryNote[]
+  theoryResponses      TheoryResponse[]
+  studentNotifications StudentNotification[]
+  groupSkillAlerts     GroupSkillAlert[]
+  groupAgentInterventions GroupAgentIntervention[]
+
+  @@map("students")
+}
+
+model Contest {
+  id          String        @id @default(uuid())
+  title       String
+  description String?       @db.Text
+  startTime   DateTime      @map("start_time")
+  endTime     DateTime      @map("end_time")
+  status      ContestStatus @default(PENDING)
+  scoringMode ScoringMode   @default(ICPC) @map("scoring_mode")
+  createdBy   String        @map("created_by")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+  joinPassword String?       @map("join_password")
+  isOlympic    Boolean       @default(false) @map("is_olympic")
+
+  creator     User                    @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  problems    ContestProblem[]
+  joinCodes   ContestJoinCode[]
+  sessions    ContestSession[]
+  submissions ContestSubmission[]
+  scoreboards ContestScoreboard[]
+  permissions UserContestPermission[]
+
+  @@map("contests")
+}
+
+model ContestProblem {
+  id                 String       @id @default(uuid())
+  contestId          String?      @map("contest_id")
+  title              String
+  description        String       @db.Text
+  timeLimitMs        Int          @default(1000) @map("time_limit_ms")
+  memoryLimitMb      Int          @default(256) @map("memory_limit_mb")
+  orderIndex         Int          @default(0) @map("order_index")
+  category           String?
+  subtopic           String?
+  points             Float        @default(1.0)
+  subjectId          String?      @map("subject_id")
+  topicId            String?      @map("topic_id")
+  lessonId           String?      @map("lesson_id")
+  problemType        ProblemType  @default(ALGORITHM) @map("problem_type")
+  sqlInitScript      String?      @db.Text @map("sql_init_script")
+  expectedOutputJson String?      @db.Text @map("expected_output_json")
+  webTemplateCode    String?      @db.Text @map("web_template_code")
+  session            Int          @default(1) @map("session")
+  isLocked           Boolean      @default(false) @map("is_locked")
+  createdAt          DateTime     @default(now()) @map("created_at")
+
+  contest     Contest?            @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  subject     Subject?            @relation(fields: [subjectId], references: [id], onDelete: SetNull)
+  topic       SubjectTopic?       @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  lesson      Lesson?             @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  testCases   ContestTestCase[]
+  submissions ContestSubmission[]
+  scoreboards ContestScoreboard[]
+  subtasks    ContestSubtask[]
+  problemSessions StudentProblemSession[]
+  groupId     String?             @map("group_id")
+  group       Group?              @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([contestId])
+  @@index([groupId])
+  @@index([subjectId])
+  @@index([topicId])
+  @@index([lessonId])
+  @@map("contest_problems")
+}
+
+model ContestSubtask {
+  id          String   @id @default(uuid())
+  problemId   String   @map("problem_id")
+  subtaskNum  Int      @map("subtask_num")
+  points      Int      @default(0)
+  name        String?  @db.VarChar(255)
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  problem     ContestProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  testCases   ContestTestCase[]
+
+  @@unique([problemId, subtaskNum])
+  @@index([problemId])
+  @@map("contest_subtasks")
+}
+
+model ContestTestCase {
+  id             String   @id @default(uuid())
+  problemId      String   @map("problem_id")
+  subtaskId      String?  @map("subtask_id")
+  input          String   @db.Text
+  expectedOutput String   @db.Text @map("expected_output")
+  isSample       Boolean  @default(false) @map("is_sample")
+  isHidden       Boolean  @default(true) @map("is_hidden")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  problem ContestProblem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  subtask ContestSubtask? @relation(fields: [subtaskId], references: [id], onDelete: SetNull)
+
+  @@index([problemId])
+  @@index([subtaskId])
+  @@map("contest_test_cases")
+}
+
+model ContestJoinCode {
+  id        String         @id @default(uuid())
+  code      String         @unique
+  contestId String         @map("contest_id")
+  studentId String         @map("student_id")
+  status    JoinCodeStatus @default(UNUSED)
+  expiresAt DateTime       @map("expires_at")
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([contestId])
+  @@index([studentId])
+  @@map("contest_join_codes")
+}
+
+model ContestSession {
+  id        String        @id @default(uuid())
+  jti       String        @unique @db.VarChar(36) @map("jti")
+  studentId String        @map("student_id")
+  contestId String        @map("contest_id")
+  joinedAt  DateTime      @default(now()) @map("joined_at")
+  startedAt DateTime?     @map("started_at")
+  submittedAt DateTime?   @map("submitted_at")
+  status    SessionStatus @default(JOINED)
+  ipAddress String?       @map("ip_address")
+  userAgent String?       @map("user_agent")
+  isVirtual Boolean       @default(false) @map("is_virtual")
+
+  activityLogs ContestActivityLog[]
+  student      Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  contest      Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, contestId, isVirtual])
+  @@index([studentId])
+  @@index([contestId])
+  @@map("contest_sessions")
+}
+
+model ContestSubmission {
+  id              String           @id @default(uuid())
+  contestId       String?          @map("contest_id")
+  problemId       String           @map("problem_id")
+  studentId       String           @map("student_id")
+  code            String           @db.Text
+  language        String           @db.VarChar(50)
+  status          SubmissionStatus @default(PENDING)
+  isVirtual       Boolean          @default(false) @map("is_virtual")
+  durationSeconds Int?             @map("duration_seconds")
+  createdAt       DateTime         @default(now()) @map("created_at")
+
+  contest   Contest?                @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  problem   ContestProblem          @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  student   Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  result    ContestSubmissionResult?
+
+  @@index([contestId, studentId, problemId])
+  @@index([contestId, studentId])
+  @@index([studentId, contestId, createdAt])
+  @@index([problemId])
+  @@index([createdAt])
+  @@index([contestId, problemId, status])
+  @@map("contest_submissions")
+}
+
+model ContestSubmissionResult {
+  id           String   @id @default(uuid())
+  submissionId String   @unique @map("submission_id")
+  success      Boolean
+  verdict      String   @db.VarChar(50)
+  score        Int
+  passedCases  Int      @map("passed_cases")
+  totalCases   Int      @map("total_cases")
+  runtimeMs    Int      @map("runtime_ms")
+  detailedLogs String?  @db.Text @map("detailed_logs")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  submission ContestSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+
+  @@map("contest_submission_results")
+}
+
+model ContestScoreboard {
+  id             String    @id @default(uuid())
+  contestId      String    @map("contest_id")
+  studentId      String    @map("student_id")
+  problemId      String    @map("problem_id")
+  solvedAt       DateTime? @map("solved_at")
+  penaltyMinutes Int       @default(0) @map("penalty_minutes")
+  attemptCount   Int       @default(0) @map("attempt_count")
+  isSolved       Boolean   @default(false) @map("is_solved")
+  bestScore      Int       @default(0) @map("best_score")
+  lastScore      Int       @default(0) @map("last_score")
+  isVirtual      Boolean   @default(false) @map("is_virtual")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  contest Contest        @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  problem ContestProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, studentId, problemId, isVirtual])
+  @@index([contestId])
+  @@index([studentId])
+  @@index([problemId])
+  @@map("contest_scoreboards")
+}
+
+model ContestActivityLog {
+  id        String         @id @default(uuid())
+  sessionId String         @map("session_id")
+  action    ActivityAction
+  payload   String?        @db.Text
+  timestamp DateTime       @default(now()) @map("timestamp")
+
+  session ContestSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId])
+  @@index([timestamp])
+  @@index([sessionId, action, timestamp])
+  @@map("contest_activity_logs")
+}
+
+model UserAuditLog {
+  id          String   @id @default(uuid())
+  userId      String?  @map("user_id")
+  studentId   String?  @map("student_id")
+  actorEmail  String   @db.VarChar(191)
+  actorName   String   @db.VarChar(100)
+  actorRole   String   @db.VarChar(50)
+  action      String   @db.VarChar(100)
+  entity      String   @db.VarChar(50)
+  entityId    String?  @map("entity_id")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent") @db.VarChar(512)
+  details     String?  @db.Text
+  timestamp   DateTime @default(now()) @map("timestamp")
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  student Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([studentId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
+
+model Waitlist {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  goal      String   @db.VarChar(100)
+  level     String   @db.VarChar(50)
+  source    String?  @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("waitlist")
+}
+
+model Blacklist {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  reason    String?  @db.Text
+  blockedBy String?  @map("blocked_by")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("blacklists")
+}
+
+model Group {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  createdById String   @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  creator     User          @relation("UserGroups", fields: [createdById], references: [id], onDelete: Cascade)
+  members     GroupMember[]
+  problems    ContestProblem[]
+  permissions UserGroupPermission[]
+  agentPolicy GroupAgentPolicy?
+
+  @@map("groups")
+}
+
+model GroupMember {
+  groupId   String   @map("group_id")
+  studentId String   @map("student_id")
+  joinedAt  DateTime @default(now()) @map("joined_at")
+
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, studentId])
+  @@map("group_members")
+}
+
+model UserGroupPermission {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  studentId String?  @map("student_id")
+  userEmail String?  @map("user_email")
+  groupId   String   @map("group_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  group     Group    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@index([userId, groupId])
+  @@index([studentId, groupId])
+  @@index([userEmail, groupId])
+  @@map("user_group_permissions")
+}
+
+model Subject {
+  id          String   @id @default(uuid())
+  name        String
+  code        String   @unique
+  description String?  @db.Text
+  icon        String?
+  isDefault   Boolean  @default(false) @map("is_default")
+  createdById String?  @map("created_by_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  topics           SubjectTopic[]
+  problems         ContestProblem[]
+  remedialProblems RemedialProblemBank[]
+  telemetryPredictions StudentTelemetryPrediction[]
+  toolConfig       SubjectToolConfig?
+  studentToolOverrides SubjectStudentToolOverride[]
+  permissions      UserSubjectPermission[]
+
+  @@map("subjects")
+}
+
+model UserSubjectPermission {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  studentId String?  @map("student_id")
+  userEmail String?  @map("user_email")
+  subjectId String   @map("subject_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([userId, subjectId])
+  @@index([studentId, subjectId])
+  @@index([userEmail, subjectId])
+  @@map("user_subject_permissions")
+}
+
+model UserContestPermission {
+  id        String   @id @default(uuid())
+  userId    String?  @map("user_id")
+  studentId String?  @map("student_id")
+  userEmail String?  @map("user_email")
+  contestId String   @map("contest_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  contest   Contest  @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@index([userId, contestId])
+  @@index([studentId, contestId])
+  @@index([userEmail, contestId])
+  @@map("user_contest_permissions")
+}
+
+model SubjectToolConfig {
+  id                  String   @id @default(uuid())
+  subjectId           String   @unique @map("subject_id")
+  scaffoldingAgent    Boolean  @default(true) @map("scaffolding_agent")
+  pedagogicalFeedback Boolean  @default(true) @map("pedagogical_feedback")
+  remedialProblems    Boolean  @default(true) @map("remedial_problems")
+  diagnosticDossier   Boolean  @default(true) @map("diagnostic_dossier")
+  aiChatbot           Boolean  @default(true) @map("ai_chatbot")
+  updatedBy           String?  @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@map("subject_tool_configs")
+}
+
+model SubjectStudentToolOverride {
+  id                  String   @id @default(uuid())
+  subjectId           String   @map("subject_id")
+  studentId           String   @map("student_id")
+  scaffoldingAgent    Boolean? @map("scaffolding_agent")
+  pedagogicalFeedback Boolean? @map("pedagogical_feedback")
+  remedialProblems    Boolean? @map("remedial_problems")
+  diagnosticDossier   Boolean? @map("diagnostic_dossier")
+  aiChatbot           Boolean? @map("ai_chatbot")
+  updatedBy           String?  @map("updated_by")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([subjectId, studentId])
+  @@index([subjectId])
+  @@index([studentId])
+  @@map("subject_student_tool_overrides")
+}
+
+model SubjectTopic {
+  id          String   @id @default(uuid())
+  subjectId   String   @map("subject_id")
+  name        String
+  description String?  @db.Text
+  orderIndex  Int      @default(0) @map("order_index")
+  examPassScore       Int      @default(70) @map("exam_pass_score")
+  examDurationMinutes Int      @default(30) @map("exam_duration_minutes")
+  examProblemIdsJson  String?  @db.Text @map("exam_problem_ids_json")
+  examQuestionsJson   String?  @db.Text @map("exam_questions_json")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  subject     Subject          @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  problems    ContestProblem[]
+  lessons     Lesson[]
+
+  @@index([subjectId])
+  @@map("subject_topics")
+}
+
+model Lesson {
+  id                      String   @id @default(uuid())
+  topicId                 String   @map("topic_id")
+  title                   String
+  content                 String?  @db.Text
+  learningObjectivesJson  String?  @db.Text @map("learning_objectives_json")
+  prerequisitesJson       String?  @db.Text @map("prerequisites_json")
+  orderIndex              Int      @default(0) @map("order_index")
+  videoUrl                String?  @map("video_url")
+  attachmentFileId        String?  @map("attachment_file_id")
+  attachmentFilesJson     String?  @db.Text @map("attachment_files_json")
+  lessonType              String   @default("THEORY") @db.VarChar(20) @map("lesson_type")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  topic              SubjectTopic            @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  attachmentFile     File?                   @relation("LessonAttachment", fields: [attachmentFileId], references: [id], onDelete: SetNull)
+  problems           ContestProblem[]
+  progresses         StudentLessonProgress[]
+  challengeTest      LessonChallengeTest?
+  challengeAttempts  StudentChallengeAttempt[]
+  aiQuizzes          AiInsertedQuiz[]
+  aiExercises        AiInsertedExercise[]
+  remedialNodes      StudentRemedialNode[]
+
+  @@index([topicId])
+  @@index([attachmentFileId])
+  @@map("subject_lessons")
+}
+
+model StudentLessonProgress {
+  id                  String   @id @default(uuid())
+  studentId           String   @map("student_id")
+  lessonId            String   @map("lesson_id")
+  watchedSeconds      Float    @default(0) @map("watched_seconds")
+  durationSeconds     Float    @default(0) @map("duration_seconds")
+  maxPositionSeconds  Float    @default(0) @map("max_position_seconds")
+  lastPositionSeconds Float    @default(0) @map("last_position_seconds")
+  isCompleted         Boolean  @default(false) @map("is_completed")
+  completedVia        String?  @db.VarChar(20) @map("completed_via")
+  completedAt         DateTime? @map("completed_at")
+  lastWatchedAt       DateTime @updatedAt @map("last_watched_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId])
+  @@index([studentId])
+  @@index([lessonId])
+  @@map("student_lesson_progress")
+}
+
+model StudentProblemSession {
+  id              String    @id @default(uuid())
+  studentId       String    @map("student_id")
+  problemId       String    @map("problem_id")
+  lessonId        String?   @map("lesson_id")
+  startTime       DateTime  @default(now()) @map("start_time")
+  endTime         DateTime? @map("end_time")
+  lastActiveAt    DateTime  @updatedAt @map("last_active_at")
+  durationSeconds Int       @default(0) @map("duration_seconds")
+  attemptCount    Int       @default(1) @map("attempt_count")
+  isSolved        Boolean   @default(false) @map("is_solved")
+  score           Float     @default(0)
+  verdict         String?   @db.VarChar(50)
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  student Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  problem ContestProblem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@index([studentId])
+  @@index([problemId])
+  @@index([lessonId])
+  @@map("student_problem_sessions")
+}
+
+model LessonChallengeTest {
+  id               String   @id @default(uuid())
+  lessonId         String   @unique @map("lesson_id")
+  questionsJson    String   @db.Text @map("questions_json")
+  passThreshold    Int      @default(90) @map("pass_threshold")
+  timeLimitMinutes Int      @default(15) @map("time_limit_minutes")
+  maxAttempts      Int      @default(2) @map("max_attempts")
+  cooldownHours    Float    @default(24) @map("cooldown_hours")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  lesson Lesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@map("lesson_challenge_tests")
+}
+
+model StudentChallengeAttempt {
+  id                String   @id @default(uuid())
+  studentId         String   @map("student_id")
+  lessonId          String   @map("lesson_id")
+  attemptNumber     Int      @default(1) @map("attempt_number")
+  answersJson       String   @db.Text @map("answers_json")
+  codingAnswersJson String?  @db.Text @map("coding_answers_json")
+  score             Float    @default(0)
+  totalQuestions    Int      @default(0) @map("total_questions")
+  correctCount      Int      @default(0) @map("correct_count")
+  isPassed          Boolean  @default(false) @map("is_passed")
+  weakTagsJson      String?  @db.Text @map("weak_tags_json")
+  aiFeedbackJson    String?  @db.Text @map("ai_feedback_json")
+  durationSeconds   Int      @default(0) @map("duration_seconds")
+  createdAt         DateTime @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  aiQuizzes   AiInsertedQuiz[]
+  aiExercises AiInsertedExercise[]
+
+  @@index([studentId, lessonId])
+  @@index([studentId, lessonId, attemptNumber])
+  @@map("student_challenge_attempts")
+}
+
+model AiInsertedQuiz {
+  id             String    @id @default(uuid())
+  studentId      String    @map("student_id")
+  lessonId       String    @map("lesson_id")
+  attemptId      String    @map("attempt_id")
+  cacheKey       String?   @map("cache_key")
+  questionsJson  String    @db.Text @map("questions_json")
+  totalQuestions Int       @default(0) @map("total_questions")
+  answersJson    String?   @db.Text @map("answers_json")
+  score          Float?
+  isCompleted    Boolean   @default(false) @map("is_completed")
+  completedAt    DateTime? @map("completed_at")
+  aiFeedbackJson String?   @db.Text @map("ai_feedback_json")
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  student Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson                  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempt StudentChallengeAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, lessonId])
+  @@index([cacheKey])
+  @@map("ai_inserted_quizzes")
+}
+
+model AiInsertedExercise {
+  id                  String    @id @default(uuid())
+  studentId           String    @map("student_id")
+  lessonId            String    @map("lesson_id")
+  attemptId           String    @map("attempt_id")
+  cacheKey            String?   @map("cache_key")
+  title               String
+  description         String    @db.Text
+  knowledgeTag        String?   @map("knowledge_tag")
+  learningObjectiveId String?   @map("learning_objective_id")
+  difficulty          String?   @db.VarChar(20)
+  sampleInput         String?   @db.Text @map("sample_input")
+  sampleOutput        String?   @db.Text @map("sample_output")
+  hintsJson           String?   @db.Text @map("hints_json")
+  studentCode         String?   @db.Text @map("student_code")
+  studentLanguage     String?   @db.VarChar(20) @map("student_language")
+  aiFeedbackJson      String?   @db.Text @map("ai_feedback_json")
+  isCompleted         Boolean   @default(false) @map("is_completed")
+  completedAt         DateTime? @map("completed_at")
+  needsReview         Boolean   @default(false) @map("needs_review")
+  isStealthCheckpoint Boolean   @default(false) @map("is_stealth_checkpoint")
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  student Student                 @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson                  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  attempt StudentChallengeAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, lessonId])
+  @@index([cacheKey])
+  @@map("ai_inserted_exercises")
+}
+
+model AiGeneratedContentCache {
+  id                  String   @id @default(uuid())
+  cacheKey            String   @unique @map("cache_key")
+  lessonId            String   @map("lesson_id")
+  weakTagsJson        String   @db.Text @map("weak_tags_json")
+  quizContentJson     String?  @db.Text @map("quiz_content_json")
+  exerciseContentJson String?  @db.Text @map("exercise_content_json")
+  previousPromptHash  String?  @db.VarChar(64) @map("previous_prompt_hash")
+  hitCount            Int      @default(1) @map("hit_count")
+  createdAt           DateTime @default(now()) @map("created_at")
+  expiresAt           DateTime @map("expires_at")
+
+  @@index([lessonId])
+  @@index([expiresAt])
+  @@map("ai_generated_content_cache")
+}
+
+model StudentRemedialNode {
+  id                 String    @id @default(uuid())
+  studentId          String    @map("student_id")
+  lessonId           String    @map("lesson_id")
+  subjectId          String    @map("subject_id")
+  attemptNumber      Int       @default(1) @map("attempt_number")
+  weakLOsJson        String    @db.Text @map("weak_los_json")
+  mistakeAnalysis    String?   @db.Text @map("mistake_analysis")
+  exerciseCount      Int       @default(4) @map("exercise_count")
+  stealthIndex       Int       @default(4) @map("stealth_index")
+  isCompleted        Boolean   @default(false) @map("is_completed")
+  isPassed           Boolean   @default(false) @map("is_passed")
+  completedAt        DateTime? @map("completed_at")
+  previousPromptHash String?   @db.VarChar(64) @map("previous_prompt_hash")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  lesson  Lesson  @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, lessonId, attemptNumber])
+  @@index([studentId, subjectId])
+  @@map("student_remedial_nodes")
+}
+
+model StudentMasteryScore {
+  id                  String   @id @default(uuid())
+  studentId           String   @map("student_id")
+  subjectId           String   @map("subject_id")
+  learningObjectiveId String   @map("learning_objective_id")
+  loTitle             String?  @db.VarChar(255) @map("lo_title")
+  masteryPercent      Float    @default(0) @map("mastery_percent")
+  totalAttempts       Int      @default(0) @map("total_attempts")
+  correctAttempts     Int      @default(0) @map("correct_attempts")
+  lastAssessedAt      DateTime @updatedAt @map("last_assessed_at")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId, learningObjectiveId])
+  @@index([studentId, subjectId])
+  @@map("student_mastery_scores")
+}
+
+model StudentPlacementResult {
+  id               String   @id @default(uuid())
+  studentId        String   @map("student_id")
+  subjectId        String   @map("subject_id")
+  skippedLessonIds String   @db.Text @map("skipped_lesson_ids")
+  testScore        Float    @default(0) @map("test_score")
+  testResultsJson  String?  @db.Text @map("test_results_json")
+  isCompleted      Boolean  @default(false) @map("is_completed")
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId])
+  @@index([studentId])
+  @@map("student_placement_results")
+}
+
+model ChatbotLog {
+  id           String   @id @default(uuid())
+  studentId    String?  @map("student_id")
+  userKey      String   @map("user_key")
+  message      String   @db.Text
+  reply        String?  @db.Text
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  totalTokens  Int      @default(0) @map("total_tokens")
+  isBlocked    Boolean  @default(false) @map("is_blocked")
+  contextJson  String?  @db.Text @map("context_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  student Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  @@index([studentId])
+  @@index([userKey])
+  @@index([createdAt])
+  @@map("chatbot_logs")
+}
+
+model RemedialProblemBank {
+  id             String   @id @default(uuid())
+  subjectId      String   @map("subject_id")
+  skillTag       String   @map("skill_tag")
+  title          String
+  description    String   @db.Text
+  problemType    String   @default("ALGORITHM") @db.VarChar(20) @map("problem_type")
+  inputFormat    String?  @db.Text @map("input_format")
+  outputFormat   String?  @db.Text @map("output_format")
+  sampleInput    String?  @db.Text @map("sample_input")
+  sampleOutput   String?  @db.Text @map("sample_output")
+  testCasesJson  String?  @db.Text @map("test_cases_json")
+  timeLimitMs    Int      @default(1000) @map("time_limit_ms")
+  memoryLimitMb  Int      @default(256) @map("memory_limit_mb")
+  difficulty     String   @default("EASY") @db.VarChar(20)
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([subjectId])
+  @@index([skillTag])
+  @@map("remedial_problem_bank")
+}
+
+model StudentTelemetryPrediction {
+  id                    String   @id @default(uuid())
+  studentId             String   @map("student_id")
+  subjectId             String   @map("subject_id")
+  weakestSkillTitle     String?  @db.VarChar(255) @map("weakest_skill_title")
+  strongestSkillTitle   String?  @db.VarChar(255) @map("strongest_skill_title")
+  masteryPercent        Float    @default(0) @map("mastery_percent")
+  dropoutRisk           Float    @default(0) @map("dropout_risk")
+  pSuccess              Float    @default(0) @map("p_success")
+  shouldIntervene       Boolean  @default(false) @map("should_intervene")
+  featureImportanceJson String?  @db.Text @map("feature_importance_json")
+  treeDecisionPathJson  String?  @db.Text @map("tree_decision_path_json")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject Subject @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, subjectId])
+  @@index([studentId])
+  @@index([subjectId])
+  @@map("student_telemetry_predictions")
+}
+
+model LearnerSkillAssessment {
+  id                  String    @id @default(uuid())
+  studentId           String    @map("student_id")
+  subjectId           String?   @map("subject_id")
+  groupId             String?   @map("group_id")
+  sessionId           String?   @map("session_id")
+  problemId           String?   @map("problem_id")
+  submissionId        String?   @map("submission_id")
+  skillTag            String    @map("skill_tag") @db.VarChar(191)
+  currentScore        Float?    @map("current_score")
+  assessmentScore     Float?    @map("assessment_score")
+  scoreSource         String    @map("score_source") @db.VarChar(50)
+  verdict             String?   @db.VarChar(50)
+  errorType           String?   @map("error_type") @db.VarChar(50)
+  attemptCount        Int       @default(1) @map("attempt_count")
+  consecutiveFailures Int       @default(0) @map("consecutive_failures")
+  evidenceCount       Int       @default(0) @map("evidence_count")
+  level               Int?
+  levelLabel          String?   @map("level_label") @db.VarChar(30)
+  signalProfile       String    @map("signal_profile") @db.VarChar(50)
+  trend               String?   @db.VarChar(20)
+  dataSufficiency     String    @map("data_sufficiency") @db.VarChar(20)
+  dktMasteryPercent   Float?    @map("dkt_mastery_percent")
+  dktModelVersion     String?   @map("dkt_model_version") @db.VarChar(64)
+  lgbPSuccess         Float?    @map("lgb_p_success")
+  lgbDropoutRisk      Float?    @map("lgb_dropout_risk")
+  lgbModelVersion     String?   @map("lgb_model_version") @db.VarChar(64)
+  modelSnapshotAt     DateTime? @map("model_snapshot_at")
+  signalsJson         String?   @db.Text @map("signals_json")
+  policyVersion       String    @map("policy_version") @db.VarChar(32)
+  correlationId       String    @map("correlation_id") @db.VarChar(64)
+  createdAt           DateTime  @default(now()) @map("created_at")
+
+  student   Student               @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  decisions PedagogicalDecision[]
+
+  @@index([studentId, skillTag, createdAt])
+  @@index([subjectId])
+  @@index([groupId])
+  @@index([correlationId])
+  @@map("learner_skill_assessments")
+}
+
+model PedagogicalDecision {
+  id                 String    @id @default(uuid())
+  assessmentId       String?   @map("assessment_id")
+  studentId          String    @map("student_id")
+  subjectId          String?   @map("subject_id")
+  groupId            String?   @map("group_id")
+  problemId          String?   @map("problem_id")
+  skillTag           String    @map("skill_tag") @db.VarChar(191)
+  level              Int?
+  signalProfile      String    @map("signal_profile") @db.VarChar(50)
+  evidenceJson       String?   @db.Text @map("evidence_json")
+  diagnosis          String?   @db.Text
+  confidence         Float?
+  allowedActionsJson String?   @db.Text @map("allowed_actions_json")
+  actionsJson        String?   @db.Text @map("actions_json")
+  rationale          String?   @db.Text
+  goal               String?   @db.Text
+  reassessCriteria   String?   @db.Text @map("reassess_criteria")
+  decidedBy          String    @map("decided_by") @db.VarChar(30)
+  llmModel           String?   @map("llm_model") @db.VarChar(64)
+  interventionId     String?   @map("intervention_id")
+  status             String    @default("ACTIVE") @db.VarChar(30)
+  outcomeJson        String?   @db.Text @map("outcome_json")
+  reassessedAt       DateTime? @map("reassessed_at")
+  teacherReviewJson  String?   @db.Text @map("teacher_review_json")
+  reviewedBy         String?   @map("reviewed_by")
+  reviewedAt         DateTime? @map("reviewed_at")
+  policyVersion      String    @map("policy_version") @db.VarChar(32)
+  correlationId      String    @map("correlation_id") @db.VarChar(64)
+  toolTraceJson      String?   @db.Text @map("tool_trace_json")
+  planSummary        String?   @db.Text @map("plan_summary")
+  strategyLevel      Int?      @map("strategy_level")
+  issueKeysJson      String?   @db.Text @map("issue_keys_json")
+  diagnosisJson      String?   @db.LongText @map("diagnosis_json")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  student       Student                  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  assessment    LearnerSkillAssessment?  @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  interventions GroupAgentIntervention[]
+
+  @@index([studentId, skillTag, status])
+  @@index([groupId])
+  @@index([correlationId])
+  @@map("pedagogical_decisions")
+}
+
+model TeacherAlert {
+  id                     String    @id @default(uuid())
+  studentId              String    @map("student_id")
+  subjectId              String?   @map("subject_id")
+  groupId                String?   @map("group_id")
+  skillTag               String?   @map("skill_tag") @db.VarChar(191)
+  alertType              String    @map("alert_type") @db.VarChar(50)
+  priority               String    @db.VarChar(20)
+  title                  String    @db.VarChar(255)
+  evidenceJson           String?   @db.Text @map("evidence_json")
+  interventionsTriedJson String?   @db.Text @map("interventions_tried_json")
+  triggeredRulesJson     String?   @db.Text @map("triggered_rules_json")
+  dedupKey               String    @map("dedup_key") @db.VarChar(255)
+  status                 String    @default("OPEN") @db.VarChar(20)
+  createdBy              String    @default("AI_AGENT") @map("created_by") @db.VarChar(30)
+  acknowledgedBy         String?   @map("acknowledged_by")
+  acknowledgedAt         DateTime? @map("acknowledged_at")
+  resolvedBy             String?   @map("resolved_by")
+  resolvedAt             DateTime? @map("resolved_at")
+  teacherNotes           String?   @db.Text @map("teacher_notes")
+  resolutionSummary      String?   @db.Text @map("resolution_summary")
+  notifiedChannelsJson   String?   @db.Text @map("notified_channels_json")
+  decisionId             String?   @map("decision_id")
+  policyVersion          String    @map("policy_version") @db.VarChar(32)
+  correlationId          String?   @map("correlation_id") @db.VarChar(64)
+  createdAt              DateTime  @default(now()) @map("created_at")
+  updatedAt              DateTime  @updatedAt @map("updated_at")
+
+  student Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, status])
+  @@index([groupId, status])
+  @@index([dedupKey, createdAt])
+  @@map("teacher_alerts")
+}
+
+model GroupProblemAiAnalysis {
+  id           String   @id @default(uuid())
+  groupId      String   @map("group_id")
+  problemId    String   @map("problem_id")
+  analysisJson String   @db.LongText @map("analysis_json")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([groupId, problemId], map: "uk_group_problem")
+  @@map("group_problem_ai_analyses")
+}
+
+model AiToolRegistry {
+  id          String   @id @default(uuid())
+  toolKey     String   @unique @map("tool_key") @db.VarChar(100)
+  name        String
+  description String?  @db.Text
+  isActive    Boolean  @default(false) @map("is_active")
+  configJson  String?  @db.Text @map("config_json")
+  updatedBy   String?  @map("updated_by")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_tool_registry")
+}
+
+model TheoryNote {
+  id                      String   @id @default(uuid())
+  studentId               String   @map("student_id")
+  groupId                 String   @map("group_id")
+  problemId               String?  @map("problem_id")
+  version                 Int      @default(1)
+  isLatest                Boolean  @default(true) @map("is_latest")
+  title                   String
+  summary                 String?  @db.Text
+  errorSignaturesJson     String   @db.Text @map("error_signatures_json")
+  sourceSubmissionIdsJson String   @db.Text @map("source_submission_ids_json")
+  inputSnapshotJson       String   @db.LongText @map("input_snapshot_json")
+  theoryJson              String   @db.LongText @map("theory_json")
+  llmModel                String?  @map("llm_model") @db.VarChar(64)
+  keyIndex                Int?     @map("key_index")
+  tokensUsed              Int      @default(0) @map("tokens_used")
+  latencyMs               Int?     @map("latency_ms")
+  createdAt               DateTime @default(now()) @map("created_at")
+
+  student                 Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  items                   TheoryItem[]
+  feedbacks               TheoryFeedback[]
+
+  @@index([studentId, groupId, problemId, isLatest])
+  @@index([groupId, createdAt])
+  @@map("theory_notes")
+}
+
+model TheoryItem {
+  id           String   @id @default(uuid())
+  noteId       String   @map("note_id")
+  type         String   @db.VarChar(20)
+  orderIndex   Int      @map("order_index")
+  question     String   @db.Text
+  optionsJson  String?  @db.Text @map("options_json")
+  correctIndex Int?     @map("correct_index")
+  explanation  String?  @db.Text
+  purpose      String?  @db.Text
+
+  note         TheoryNote       @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  responses    TheoryResponse[]
+
+  @@index([noteId])
+  @@map("theory_items")
+}
+
+model TheoryResponse {
+  id            String   @id @default(uuid())
+  itemId        String   @map("item_id")
+  studentId     String   @map("student_id")
+  selectedIndex Int?     @map("selected_index")
+  isCorrect     Boolean? @map("is_correct")
+  answerText    String?  @db.Text @map("answer_text")
+  status        String   @default("PENDING_REVIEW") @db.VarChar(20)
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  student       Student          @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  item          TheoryItem       @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  feedbacks     TheoryFeedback[]
+
+  @@unique([itemId, studentId])
+  @@map("theory_responses")
+}
+
+model TheoryFeedback {
+  id         String   @id @default(uuid())
+  noteId     String   @map("note_id")
+  responseId String?  @map("response_id")
+  teacherId  String   @map("teacher_id")
+  content    String   @db.Text
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  note       TheoryNote      @relation(fields: [noteId], references: [id], onDelete: Cascade)
+  response   TheoryResponse? @relation(fields: [responseId], references: [id], onDelete: SetNull)
+
+  @@index([noteId])
+  @@map("theory_feedbacks")
+}
+
+model StudentNotification {
+  id        String   @id @default(uuid())
+  studentId String   @map("student_id")
+  groupId   String   @map("group_id")
+  type      String   @db.VarChar(40)
+  refId     String   @map("ref_id")
+  title     String
+  body      String   @db.Text
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, groupId, isRead])
+  @@map("student_notifications")
+}
+
+model SystemAiSetting {
+  settingKey String   @id @map("setting_key") @db.VarChar(191)
+  settingVal String   @map("setting_val") @db.LongText
+  updatedAt  DateTime @default(now()) @updatedAt @map("updated_at")
+
+  @@map("system_ai_settings")
+}
+
+model AiCompareUsageLog {
+  id         String   @id @default(uuid()) @db.VarChar(191)
+  userId     String   @map("user_id") @db.VarChar(191)
+  groupId    String   @map("group_id") @db.VarChar(191)
+  problemId  String   @map("problem_id") @db.VarChar(191)
+  actionType String   @default("ALGORITHM_COMPARE") @map("action_type") @db.VarChar(64)
+  usedAt     DateTime @default(now()) @map("used_at")
+
+  @@index([userId, usedAt], map: "idx_user_used_at")
+  @@map("ai_compare_usage_logs")
+}
+
+model GroupSkillScoreSnapshot {
+  id             String   @id @default(uuid())
+  groupId        String   @map("group_id")
+  studentId      String   @map("student_id")
+  submissionId   String   @map("submission_id")
+  problemId      String   @map("problem_id")
+  skillTag       String   @map("skill_tag") @db.VarChar(191)
+  masteryScore   Float    @map("mastery_score")
+  riskScore      Float    @map("risk_score")
+  componentsJson String?  @db.Text @map("components_json")
+  isAc           Boolean  @map("is_ac")
+  verdict        String?  @db.VarChar(50)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@unique([submissionId, skillTag])
+  @@index([groupId, createdAt])
+  @@index([groupId, studentId, skillTag, createdAt])
+  @@map("group_skill_score_snapshots")
+}
+
+model GroupSkillAlert {
+  id               String    @id @default(uuid())
+  groupId          String    @map("group_id")
+  studentId        String    @map("student_id")
+  submissionId     String    @map("submission_id")
+  problemId        String    @map("problem_id")
+  skillTag         String    @map("skill_tag") @db.VarChar(191)
+  alertLevel       String    @map("alert_level") @db.VarChar(20)
+  reasonsJson      String    @db.Text @map("reasons_json")
+  masteryScore     Float     @map("mastery_score")
+  riskScore        Float     @map("risk_score")
+  status           String    @default("NEW") @db.VarChar(20)
+  teacherNotesJson String?   @db.Text @map("teacher_notes_json")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  student          Student   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, status, createdAt])
+  @@index([groupId, studentId])
+  @@map("group_skill_alerts")
+}
+
+model GroupAgentPolicy {
+  id                      String   @id @default(uuid())
+  groupId                 String   @unique @map("group_id")
+  enabled                 Boolean  @default(true)
+  operatingMode           String   @default("AUTO") @db.VarChar(30) @map("operating_mode")
+  allowA1                 Boolean  @default(true) @map("allow_a1_feedback")
+  allowA2                 Boolean  @default(true) @map("allow_a2_theory")
+  allowA3                 Boolean  @default(true) @map("allow_a3_socratic")
+  allowA4                 Boolean  @default(true) @map("allow_a4_quiz")
+  allowA5                 Boolean  @default(true) @map("allow_a5_worked_example")
+  requireApproval         Boolean  @default(false) @map("require_approval")
+  actionApprovalFlagsJson String?  @db.Text @map("action_approval_flags_json")
+  maxActionsPerEvent      Int      @default(2) @map("max_actions_per_event")
+  revealSolution          Boolean  @default(false) @map("reveal_solution")
+  strictAntiLeak          Boolean  @default(true) @map("strict_anti_leak")
+  allowToolSkills         Boolean  @default(true) @map("allow_tool_skills")
+  allowToolHistory        Boolean  @default(true) @map("allow_tool_history")
+  allowToolLessons        Boolean  @default(true) @map("allow_tool_lessons")
+  allowToolHints          Boolean  @default(true) @map("allow_tool_hints")
+  maxToolTurns            Int      @default(3) @map("max_tool_turns")
+  tone                    String   @default("ENCOURAGING") @db.VarChar(20)
+  triggerOn               String   @default("FAILED_ONLY") @db.VarChar(20)
+  cooldownSec             Int      @default(30) @map("cooldown_sec")
+  teacherNote             String?  @db.Text @map("teacher_note")
+  updatedBy               String?  @map("updated_by")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@map("group_agent_policies")
+}
+
+model GroupAgentIntervention {
+  id                String    @id @default(uuid())
+  decisionId        String    @map("decision_id")
+  groupId           String    @map("group_id")
+  studentId         String    @map("student_id")
+  skillTag          String    @map("skill_tag") @db.VarChar(191)
+  actionCode        String    @map("action_code") @db.VarChar(4)
+  contentJson       String    @db.Text @map("content_json")
+  status            String    @default("DELIVERED") @db.VarChar(20)
+  responseJson      String?   @db.Text @map("response_json")
+  quizScore         Float?    @map("quiz_score")
+  quizAnswerKeyJson String?   @db.Text @map("quiz_answer_key_json")
+  viewedAt          DateTime? @map("viewed_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  decision PedagogicalDecision @relation(fields: [decisionId], references: [id], onDelete: Cascade)
+  student  Student             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([groupId, studentId, skillTag])
+  @@index([decisionId])
+  @@index([status])
+  @@map("group_agent_interventions")
+}
+
+model GroupStudentEvaluation {
+  id                    String    @id @default(uuid())
+  groupId               String    @map("group_id")
+  studentId             String    @map("student_id")
+  evaluationJson        String?   @db.LongText @map("evaluation_json")
+  version               Int       @default(0)
+  processedSubmissions  Int       @default(0) @map("processed_submissions")
+  lastSubmissionId      String?   @map("last_submission_id")
+  lastSubmissionAt      DateTime? @map("last_submission_at")
+  lastUpdateMode        String?   @db.VarChar(20) @map("last_update_mode")
+  lastEventJson         String?   @db.Text @map("last_event_json")
+  status                String    @default("IDLE") @db.VarChar(20)
+  errorMessage          String?   @db.Text @map("error_message")
+  llmModel              String?   @db.VarChar(64) @map("llm_model")
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+
+  @@unique([groupId, studentId])
+  @@map("group_student_evaluations")
+}
+
+model LearnerIssue {
+  id              String    @id @default(uuid())
+  groupId         String    @map("group_id")
+  studentId       String    @map("student_id")
+  skillTag        String    @map("skill_tag") @db.VarChar(191)
+  issueKey        String    @map("issue_key") @db.VarChar(191)
+  errorSignature  String?   @map("error_signature") @db.VarChar(255)
+  errorType       String?   @map("error_type") @db.VarChar(30)
+  concept         String?   @db.Text
+  causeCategory   String?   @map("cause_category") @db.VarChar(30)
+  status          String    @default("OPEN") @db.VarChar(20)
+  strategyLevel   Int       @default(0) @map("strategy_level")
+  occurrences     Int       @default(1)
+  lastProblemId   String?   @map("last_problem_id")
+  lastDecisionId  String?   @map("last_decision_id")
+  historyJson     String    @db.LongText @map("history_json")
+  firstSeenAt     DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt      DateTime  @default(now()) @map("last_seen_at")
+  resolvedAt      DateTime? @map("resolved_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([groupId, studentId, issueKey])
+  @@index([groupId, studentId, skillTag, status])
+  @@index([groupId, studentId, errorSignature])
+  @@map("learner_issues")
+}
+
+model AgentSessionLog {
+  id           String   @id
+  groupId      String   @map("group_id")
+  studentId    String   @map("student_id")
+  submissionId String   @map("submission_id")
+  decisionId   String?  @map("decision_id")
+  turns        Int      @default(0)
+  toolCalls    Int      @default(0) @map("tool_calls")
+  stopReason   String?  @map("stop_reason") @db.VarChar(40)
+  sufficiency  String?  @db.VarChar(20)
+  sessionJson  String   @db.LongText @map("session_json")
+  durationMs   Int      @default(0) @map("duration_ms")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([groupId, studentId, createdAt])
+  @@index([submissionId])
+  @@map("agent_session_logs")
+}
+

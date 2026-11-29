@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+temp_judge
+.tsbuildinfo
+scratch/
+.tmp/
+
+# Gemini Key x Model health state (Smart Circuit Breaker)
+.gemini-health-state.json
+.gemini-health-state.json.tmp

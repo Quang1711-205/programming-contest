@@ -1,0 +1,138 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --color-darkBg: #08090f;
+  --color-cardBg: rgba(13, 17, 28, 0.75);
+  --color-primary: #10b981;
+  --color-primary-hover: #059669;
+  --color-secondary: #06b6d4;
+  --color-secondary-hover: #0891b2;
+  --color-danger: #ef4444;
+  --color-danger-hover: #dc2626;
+  --color-warning: #f59e0b;
+  --color-warning-hover: #d97706;
+  --color-grayText: #94a3b8;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "Inter", "JetBrains Mono", monospace;
+  
+  
+  --color-stone-150: #edebea;
+  --color-stone-250: #dedcdb;
+  --color-amber-250: #fddc6d;
+  --color-emerald-250: #8ceab1;
+  --color-red-250: #fdb2b2;
+}
+
+@layer base {
+  body {
+    @apply bg-darkBg text-slate-100 font-sans antialiased overflow-x-hidden;
+    margin: 0;
+    background-color: #08090f;
+    background-image: 
+      radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.05) 0px, transparent 50%),
+      radial-gradient(at 100% 100%, rgba(6, 182, 212, 0.05) 0px, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  
+  html, body, button, input, optgroup, select, textarea, span, p, h1, h2, h3, h4, h5, h6, a, table, tr, th, td, div, svg, text, tspan {
+    font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
+  }
+
+  
+  h1, h2, h3, h4, h5, h6 {
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  
+  pre, code, kbd, samp {
+    font-family: "Consolas", "Monaco", "Fira Code", "Courier New", monospace !important;
+    font-style: normal !important;
+  }
+}
+
+.glass-card {
+  background: rgba(13, 17, 28, 0.65);
+  backdrop-filter: blur(12px) saturate(160%);
+  -webkit-backdrop-filter: blur(12px) saturate(160%);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.glass-card-hover {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.glass-card-hover:hover {
+  background: rgba(18, 23, 37, 0.75);
+  border-color: rgba(16, 185, 129, 0.3);
+  box-shadow: 0 8px 32px rgba(16, 185, 129, 0.08);
+  transform: translateY(-2px);
+}
+
+.neon-glow-primary {
+  box-shadow: 0 0 20px rgba(16, 185, 129, 0.15);
+}
+
+.neon-glow-secondary {
+  box-shadow: 0 0 20px rgba(6, 182, 212, 0.15);
+}
+
+.readonly-active-border {
+  border-color: rgba(16, 185, 129, 0.5) !important;
+  box-shadow: 0 0 15px rgba(16, 185, 129, 0.1) !important;
+}
+
+html {
+  scrollbar-color: rgba(120, 113, 108, 0.3) transparent;
+  scrollbar-width: thin;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.3);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 113, 108, 0.6);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+@keyframes subtle-pulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+.subtle-pulse {
+  animation: subtle-pulse 2s infinite ease-in-out;
+}
+
+.adaptive-workspace-container {
+  max-width: 85rem !important;
+}
+
+.katex, .katex * {
+  font-family: KaTeX_Main, KaTeX_Math, "KaTeX_Size1", "KaTeX_Size2", "KaTeX_AMS", "Times New Roman", serif !important;
+}
+.katex-display {
+  margin: 0.75em 0 !important;
+  text-align: center;
+}
+.katex {
+  font-size: 1.08em;
+  text-rendering: auto;
+}
+

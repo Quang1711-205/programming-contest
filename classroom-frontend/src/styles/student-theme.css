@@ -1,0 +1,113 @@
+
+body {
+  background-color: #e9f7ee !important;
+  background: linear-gradient(160deg, #f7f3eb 0%, #faedf5 35%, #e8f0fe 70%, #e9f7ee 100%) fixed !important;
+}
+
+.student-theme {
+  min-height: 100vh;
+  background: linear-gradient(160deg, #f7f3eb 0%, #faedf5 35%, #e8f0fe 70%, #e9f7ee 100%) !important;
+  color: #1c1917; 
+  font-family: "Inter", "Outfit", sans-serif !important;
+}
+
+.student-theme h1,
+.student-theme h2,
+.student-theme h3,
+.student-theme h4,
+.student-theme p,
+.student-theme span,
+.student-theme div,
+.student-theme button,
+.student-theme input,
+.student-theme select,
+.student-theme textarea,
+.student-theme table,
+.student-theme th,
+.student-theme td {
+  font-family: "Inter", "Outfit", sans-serif !important;
+}
+
+.student-theme pre,
+.student-theme code {
+  font-family: "Consolas", "Monaco", "Courier New", monospace !important;
+}
+
+.monaco-editor,
+.monaco-editor * {
+  font-variant-ligatures: none !important;
+  font-feature-settings: "liga" 0, "calt" 0, "dlig" 0 !important;
+}
+
+.student-theme .light-glass-card {
+  background: rgba(253, 251, 246, 0.75);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border: 1px solid rgba(253, 251, 246, 0.85);
+  box-shadow: 0 16px 45px rgba(249, 115, 22, 0.05), 0 1px 3px rgba(0, 0, 0, 0.01);
+  border-radius: 1rem;
+}
+
+.student-theme .student-input,
+.student-theme .student-select,
+.student-theme .student-textarea {
+  background-color: #fdfcf9;
+  border: 1px solid #e7e5e4; 
+  color: #1c1917; 
+  transition: all 0.2s ease-in-out;
+}
+
+.student-theme .student-input:focus,
+.student-theme .student-select:focus,
+.student-theme .student-textarea:focus {
+  border-color: #f97316; 
+  box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.15);
+  outline: none;
+}
+
+.student-sticky-header {
+  position: sticky;
+  top: 0;
+  background-color: rgba(253, 251, 246, 0.95);
+  backdrop-filter: blur(8px);
+  z-index: 10;
+  border-bottom: 2px solid #e7e5e4;
+}
+
+@keyframes student-pulse {
+  0%, 100% {
+    opacity: 0.6;
+    background-color: rgba(231, 229, 228, 0.5); 
+  }
+  50% {
+    opacity: 1;
+    background-color: rgba(214, 211, 209, 0.7); 
+  }
+}
+
+.student-skeleton-line {
+  animation: student-pulse 1.5s infinite ease-in-out;
+  border-radius: 0.375rem;
+}
+
+.student-theme ::-webkit-scrollbar,
+.student-theme::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.student-theme ::-webkit-scrollbar-track,
+.student-theme::-webkit-scrollbar-track {
+  background: transparent !important;
+}
+
+.student-theme ::-webkit-scrollbar-thumb,
+.student-theme::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.25) !important;
+  border-radius: 9999px !important;
+}
+
+.student-theme ::-webkit-scrollbar-thumb:hover,
+.student-theme::-webkit-scrollbar-thumb:hover {
+  background: rgba(249, 115, 22, 0.5) !important;
+}

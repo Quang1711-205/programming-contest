@@ -1,0 +1,87 @@
+
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: arena-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: arena_db
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7.0-alpine
+    container_name: arena-redis
+    restart: always
+    volumes:
+      - redis_data:/data
+
+  minio:
+    image: minio/minio
+    container_name: arena-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    restart: always
+
+  backend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/arena-backend:latest
+    container_name: arena-backend
+    restart: always
+    ports:
+      - "3008:3008"
+    environment:
+      - NODE_ENV=production
+      - PORT=3008
+      - DATABASE_URL=mysql://root:${MYSQL_ROOT_PASSWORD}@mysql:3306/arena_db
+      - REDIS_URL=redis://redis:6379
+      - JWT_SECRET=${JWT_SECRET}
+      - JWT_REFRESH_SECRET=${JWT_REFRESH_SECRET}
+      - LOBBY_JWT_SECRET=${LOBBY_JWT_SECRET}
+      - JUDGE_SERVICE_URL=http://localhost:3030 
+      - S3_ENDPOINT=minio
+      - S3_PORT=9000
+      - S3_ACCESS_KEY=${MINIO_ROOT_USER}
+      - S3_SECRET_KEY=${MINIO_ROOT_PASSWORD}
+      - S3_BUCKET_NAME=arena-uploads
+      - S3_USE_SSL=false
+      - TEMP_JUDGE_DIR=/tmp/temp_judge
+      - GEMINI_API_KEYS=${GEMINI_API_KEYS}
+      - THEORY_GEMINI_API_KEYS=${THEORY_GEMINI_API_KEYS}
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET}
+      - GOOGLE_REDIRECT_URI=${GOOGLE_REDIRECT_URI}
+      - SMTP_HOST=${SMTP_HOST}
+      - SMTP_PORT=${SMTP_PORT}
+      - SMTP_USER=${SMTP_USER}
+      - SMTP_PASS=${SMTP_PASS}
+      - SMTP_FROM=${SMTP_FROM}
+    depends_on:
+      - mysql
+      - redis
+      - minio
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /tmp/temp_judge:/tmp/temp_judge
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  frontend:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER}/arena-frontend:latest
+    container_name: arena-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+volumes:
+  mysql_data:
+  redis_data:
+  minio_data:

@@ -1,0 +1,12 @@
+node_modules
+dist
+.env
+npm-debug.log
+.git
+.github
+*.tsbuildinfo
+.tmp
+temp_judge
+scratch
+.gemini-health-state.json
+.gemini-health-state.json.tmp

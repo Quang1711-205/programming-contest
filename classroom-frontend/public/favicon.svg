@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" fill="none">
+  <defs>
+    <linearGradient id="logo-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f97316" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="9" fill="url(#logo-grad)" />
+  <g transform="translate(6, 6)">
+    <polygon points="10,2 18,7 18,13 10,18 2,13 2,7" fill="white" opacity="0.9" />
+    <polygon points="10,5 15,8 15,12 10,15 5,12 5,8" fill="#f97316" />
+  </g>
+</svg>
